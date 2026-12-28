@@ -9,9 +9,10 @@
 # Env:
 #   CLUSTER   kind cluster name (default: mimik8s-e2e)
 #   LISTEN    address of the metrics endpoint (default: 127.0.0.1:10250)
+#   MIMIK8S_BIN  static mimik8s binary to test instead of building one (as in CI)
 #
-# Requires: kind, kubectl, go, curl, jq, and a running container runtime (docker, or a
-# podman machine).
+# Requires: kind, kubectl, go (unless MIMIK8S_BIN is set), curl, jq, and a running
+# container runtime (docker, or a podman machine).
 
 POD="mimik8s-pod-0" # the MirrorPod of tests/manifests/pod.yaml
 NS="default"
@@ -29,7 +30,7 @@ esac
 
 TMP="$(mktemp -d)"
 KC="$TMP/kubeconfig"
-BIN="$TMP/mimik8s"
+BIN="${MIMIK8S_BIN:-}"
 LOG="$TMP/mimik8s.log"
 # mimik8s watches this copy of tests/manifests, so the tests can edit it.
 MANIFESTS="$TMP/manifests"
@@ -131,8 +132,12 @@ check_log() {
 	if grep -i "forbidden" "$LOG"; then fail "mimik8s hit a permission error as the node"; fi
 }
 
-log "Build mimik8s"
-go build -o "$BIN" ./cmd/mimik8s
+if [ -z "$BIN" ]; then
+	log "Build mimik8s"
+	BIN="$TMP/mimik8s"
+	# Static, as e2e-existing-node also runs it on the kind node, whose image may have another libc.
+	CGO_ENABLED=0 go build -o "$BIN" ./cmd/mimik8s
+fi
 
 log "Create or reuse the kind cluster '$CLUSTER' (provider: ${KIND_EXPERIMENTAL_PROVIDER:-docker})"
 # With this KUBECONFIG, the kubeconfig of the user is left alone.

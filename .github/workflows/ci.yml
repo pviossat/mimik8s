@@ -29,7 +29,25 @@ jobs:
         with:
           version: v2.15.0
 
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # for the version of git describe
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      # Static, as e2e-existing-node also runs it on the kind node.
+      - run: CGO_ENABLED=0 make build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mimik8s
+          path: bin/mimik8s
+          retention-days: 3
+
   e2e:
+    needs: build
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -37,10 +55,15 @@ jobs:
         suite: [e2e-existing-node, e2e-created-node]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/download-artifact@v8
         with:
-          go-version-file: go.mod
+          name: mimik8s
+          path: bin
+      # Artifacts lose the executable bit.
+      - run: chmod +x bin/mimik8s
       - uses: helm/kind-action@v1
         with:
           install_only: true
       - run: make ${{ matrix.suite }}
+        env:
+          MIMIK8S_BIN: ${{ github.workspace }}/bin/mimik8s

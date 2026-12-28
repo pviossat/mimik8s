@@ -99,10 +99,8 @@ WORKER="$CLUSTER-worker"
 on_worker() { "$RUNTIME" exec "$WORKER" "$@"; }
 # systemctl is-active fails if the unit is not active.
 kubelet_state() { on_worker systemctl show kubelet.service --property=ActiveState --value; }
-# The image of the node may have another libc.
-CGO_ENABLED=0 go build -o "$TMP/mimik8s-static" ./cmd/mimik8s
 on_worker mkdir -p /opt/mimik8s
-"$RUNTIME" cp "$TMP/mimik8s-static" "$WORKER:/opt/mimik8s/mimik8s"
+"$RUNTIME" cp "$BIN" "$WORKER:/opt/mimik8s/mimik8s"
 "$RUNTIME" cp "$MANIFESTS" "$WORKER:/opt/mimik8s/manifests"
 expect_eq "kubelet before the start" "$(kubelet_state)" "active"
 on_worker /opt/mimik8s/mimik8s --manifests /opt/mimik8s/manifests \
