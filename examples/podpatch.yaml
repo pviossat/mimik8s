@@ -1,0 +1,33 @@
+# Changes what mimik8s reports for the pods of the node that match a selector.
+# This is not a CRD, mimik8s only reads it from the manifests directory. Several
+# patches apply in the order of their names. They do not apply to the pods of a
+# MirrorPod, which has its own status.
+apiVersion: mimik8s.sh/v1alpha1
+kind: PodPatch
+metadata:
+  name: crashloop
+spec:
+  # Omit for all namespaces.
+  namespaces: [kube-system]
+  # Required. {} matches every pod on the node without a MirrorPod.
+  selector:
+    matchLabels:
+      app: kindnet
+  # Removing the patch, or the label from the pod, undoes the changes.
+  patch:
+    metadata:
+      annotations:
+        example.com/scenario: crashloop
+      # Added to the pod, unless it is already being deleted.
+      # finalizers:
+      #   - mimik8s.sh/prevent-deletion
+    # A pod status, merged over the Running status: containers by name, conditions
+    # by type. Pods with a container that is not ready are reported not Ready.
+    status:
+      containerStatuses:
+        - name: "*" # every container, or a container name
+          ready: false
+          restartCount: 5
+          state:
+            waiting:
+              reason: CrashLoopBackOff

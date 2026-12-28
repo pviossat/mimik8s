@@ -1,0 +1,35 @@
+# A mirror pod that mimik8s creates on the node, as a kubelet does for a static pod.
+# This is not a CRD, mimik8s only reads it from the manifests directory. It only has
+# the fields a mirror pod can have: nothing that refers to a service account, a
+# Secret, a ConfigMap or a claim. PodPatches do not apply to it.
+apiVersion: mimik8s.sh/v1alpha1
+kind: MirrorPod
+metadata:
+  name: mimik8s-pod-0
+  namespace: default
+spec:
+  template:
+    metadata:
+      # A change of the labels or of the spec deletes the pod and creates a new one.
+      labels:
+        app: mimik8s-demo
+      # Annotations, finalizers and the status are patched in place.
+      # annotations:
+      #   example.com/key: value
+      #
+      # This finalizer holds the pod Terminating when someone else deletes it. mimik8s
+      # removes it when it deletes the pod itself, such as when it stops.
+      finalizers:
+        - mimik8s.sh/prevent-deletion
+    spec:
+      containers:
+        - name: main
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 64Mi
+    # Merged over a Running status: declare only the fields to change, here a fixed
+    # pod IP.
+    status:
+      podIP: 10.0.0.42

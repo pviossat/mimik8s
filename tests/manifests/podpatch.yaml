@@ -1,0 +1,21 @@
+apiVersion: mimik8s.sh/v1alpha1
+kind: PodPatch
+metadata:
+  name: crashloop
+spec:
+  namespaces: [default]
+  selector:
+    matchLabels:
+      app: e2e-real
+  patch:
+    metadata:
+      annotations:
+        example.com/scenario: crashloop
+    status:
+      containerStatuses:
+        - name: "*"
+          ready: false
+          restartCount: 5
+          state:
+            waiting:
+              reason: CrashLoopBackOff

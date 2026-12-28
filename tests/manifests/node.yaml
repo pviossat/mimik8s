@@ -1,0 +1,43 @@
+# The node of the end-to-end tests. lib.sh replaces NODE_NAME with the node of the suite.
+apiVersion: mimik8s.sh/v1alpha1
+kind: EmulatedNode
+metadata:
+  name: NODE_NAME
+spec:
+  usage:
+    cpu: "1500m"
+    memory: 8Gi
+  template:
+    metadata:
+      labels:
+        node-type: mimik8s
+        kubernetes.io/os: linux
+        kubernetes.io/arch: amd64
+      annotations:
+        cluster-autoscaler.kubernetes.io/scale-down-disabled: "true"
+        karpenter.sh/do-not-disrupt: "true"
+    spec:
+      taints: []
+      providerID: ""
+      podCIDRs: []
+    status:
+      addresses:
+        - type: InternalIP
+          address: 10.0.0.10
+        - type: Hostname
+          address: NODE_NAME
+      daemonEndpoints:
+        kubeletEndpoint:
+          Port: 10250
+      allocatable:
+        cpu: "2000"
+        memory: 10000Gi
+        pods: "400"
+      capacity:
+        cpu: "4000"
+        memory: 20000Gi
+        pods: "400"
+      images:
+        - names:
+            - registry.k8s.io/pause:3.10
+          sizeBytes: 100000000000
