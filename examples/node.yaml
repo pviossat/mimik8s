@@ -1,18 +1,13 @@
-# The node that mimik8s emulates: one per process.
 apiVersion: mimik8s.sh/v1alpha1
 kind: EmulatedNode
 metadata:
   name: mimik8s-node-1
 spec:
-  # Usage served on the metrics endpoint. A cpu or a memory that is omitted falls
-  # back to status.allocatable, then to status.capacity.
   usage:
     cpu: "1500m"
     memory: 8Gi
   template:
     metadata:
-      # A node may not set most kubernetes.io and k8s.io labels on itself, such as
-      # node-role.kubernetes.io/*. With node credentials, mimik8s skips them with a warning.
       labels:
         node-type: mimik8s
         kubernetes.io/os: linux
@@ -28,25 +23,17 @@ spec:
       # Set once: these can be filled in later, but not changed.
       providerID: ""
       podCIDRs: []
-      # Omit unschedulable to leave the node as kubectl cordon/uncordon sets it.
-      # unschedulable: true
     status:
-      # metrics-server dials an address from this list (order of its
-      # --kubelet-preferred-address-types) and the kubelet port below. Both must
-      # route to where mimik8s listens.
+      # metrics-server must reach mimik8s at one of these addresses, on the port below.
       addresses:
         - type: InternalIP
           address: 10.0.0.10
         - type: Hostname
           address: mimik8s-node-0
-      # metrics-server uses this port with --kubelet-use-node-status-port (set in its
-      # official manifest), else its --kubelet-port. Omit it to advertise the --listen port.
       # Remove it with --no-kubelet-server, as nothing listens then.
       daemonEndpoints:
         kubeletEndpoint:
           Port: 10250
-      # The scheduler uses allocatable, not capacity. With the default LeastAllocated
-      # scoring, a large allocatable makes this node the first choice of the scheduler.
       allocatable:
         cpu: "2000"
         memory: 10000Gi

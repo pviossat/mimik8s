@@ -1,10 +1,6 @@
-# Usage served for a pod on the metrics endpoint. Optional: a container on the node
-# without usage falls back to its requests, then its limits, then a small constant.
-# So does a cpu or a memory that is omitted here.
 apiVersion: mimik8s.sh/v1alpha1
 kind: PodMetrics
 metadata:
-  # The pod may be on another node, or not exist: it is then served as written here.
   name: mimik8s-pod-0
   namespace: default
 spec:
