@@ -62,6 +62,10 @@ func TestPatchBody(t *testing.T) {
 			want: `{"spec":{"podCIDR":"10.1.0.0/24","podCIDRs":["10.1.0.0/24"]}}`},
 		{name: "podCIDRs changed", cur: func(m *desired) { m.Spec.PodCIDRs = []string{"10.2.0.0/24"} },
 			live: corev1.NodeSpec{PodCIDRs: []string{"10.1.0.0/24"}}, want: `{}`, warning: "podCIDRs are already"},
+		{name: "other field differs", cur: func(m *desired) { m.Spec.DoNotUseExternalID = "x" }, want: `{}`, warning: "other spec fields differ"},
+		{name: "other field in sync", cur: func(m *desired) { m.Spec.DoNotUseExternalID = "x" },
+			live: corev1.NodeSpec{DoNotUseExternalID: "x"}, want: `{}`},
+		{name: "other field set by another actor", live: corev1.NodeSpec{DoNotUseExternalID: "x"}, want: `{}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

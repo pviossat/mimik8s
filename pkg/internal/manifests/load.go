@@ -144,6 +144,7 @@ func load(dir string) (*loader, error) {
 			Hint:    "exactly one is required",
 		})
 	}
+	l.checkNodeNames()
 	l.warnMetricsContainers()
 	return l, nil
 }
@@ -247,9 +248,13 @@ func (l *loader) addNode(d *document) error {
 	if l.node != nil {
 		return duplicate(d, l.node, "EmulatedNode manifests: run one mimik8s per node")
 	}
+	unschedulable, err := declaredUnschedulable(d.text, en.Spec.Template.Spec)
+	if err != nil {
+		return err
+	}
 	l.node = d
 	l.out.Node = newNode(en)
-	l.out.Unschedulable = en.Spec.Template.Spec.Unschedulable
+	l.out.Unschedulable = unschedulable
 	l.out.NodeUsage = en.Spec.Usage
 	for i, c := range en.Spec.Template.Status.Conditions {
 		l.warnConditionStatus(d, "spec.template.status", i, c.Status)
@@ -334,6 +339,19 @@ func (l *loader) warnConditionStatus(d *document, path string, i int, status cor
 	case corev1.ConditionTrue, corev1.ConditionFalse, corev1.ConditionUnknown:
 	default:
 		l.warn(d, fmt.Sprintf("%s.conditions[%d].status", path, i), "%q is not True, False or Unknown", status)
+	}
+}
+
+// checkNodeNames rejects the pods bound to another node: a node can only create
+// pods on itself.
+func (l *loader) checkNodeNames() {
+	if l.node == nil {
+		return
+	}
+	for _, key := range slices.Sorted(maps.Keys(l.pods)) {
+		if name := l.out.Desired[key].Pod.Spec.NodeName; name != "" && name != l.out.Node.Name {
+			l.errors = append(l.errors, l.pods[key].issue("spec.template.spec.nodeName", "must be the emulated node %s, or omitted", l.out.Node.Name))
+		}
 	}
 }
 

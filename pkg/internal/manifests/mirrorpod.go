@@ -2,8 +2,6 @@ package manifests
 
 import (
 	"cmp"
-	"encoding/json"
-	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -29,25 +27,23 @@ func decodeMirrorPod(doc []byte) (*corev1.Pod, podpatch.Overlay, error) {
 			Annotations: t.Metadata.Annotations,
 			Finalizers:  t.Metadata.Finalizers,
 		},
+		Spec:   t.Spec,
 		Status: t.Status,
 	}
-	// The template spec has the same JSON format as a PodSpec.
-	spec, err := json.Marshal(t.Spec)
-	if err != nil {
-		return nil, nil, err
-	}
-	if err := yaml.UnmarshalStrict(spec, &pod.Spec); err != nil {
-		return nil, nil, fmt.Errorf("convert spec.template.spec: %w", err)
-	}
-
 	status, err := statusBlock(doc, "spec", "template")
 	return pod, status, err
 }
 
 // statusBlock returns the pod status as written in the manifest, in the object
-// at the given path. Unlike the decoded status, it distinguishes an omitted
-// field from a zero value.
+// at the given path.
 func statusBlock(doc []byte, path ...string) (podpatch.Overlay, error) {
+	status, err := rawBlock(doc, append(path, "status")...)
+	return podpatch.Overlay(status).WithoutNulls(), err
+}
+
+// rawBlock returns the object at the given path, as written in the manifest.
+// Unlike the decoded types, it distinguishes an omitted field from a zero value.
+func rawBlock(doc []byte, path ...string) (map[string]any, error) {
 	var obj map[string]any
 	if err := yaml.Unmarshal(doc, &obj); err != nil {
 		return nil, err
@@ -55,6 +51,5 @@ func statusBlock(doc []byte, path ...string) (podpatch.Overlay, error) {
 	for _, field := range path {
 		obj, _ = obj[field].(map[string]any)
 	}
-	status, _ := obj["status"].(map[string]any)
-	return podpatch.Overlay(status).WithoutNulls(), nil
+	return obj, nil
 }

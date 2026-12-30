@@ -55,7 +55,8 @@ Running, with metrics.
 
 ### Mirror pods
 
-A `MirrorPod` only has the fields a node may set on a mirror pod. When it changes:
+A `MirrorPod` takes the spec of a core Pod, but it cannot refer to other API objects, such as a Secret
+or a service account. When it changes:
 
 - Spec or labels: the pod is deleted and created again, as a node cannot update a pod.
 - Annotations, finalizers or status: the pod is patched in place. What the `MirrorPod` does not

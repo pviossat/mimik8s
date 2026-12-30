@@ -19,18 +19,26 @@ func newNode(en *v1alpha1.EmulatedNode) *corev1.Node {
 			Annotations: t.Metadata.Annotations,
 			Finalizers:  t.Metadata.Finalizers,
 		},
-		Spec: corev1.NodeSpec{
-			Taints:        t.Spec.Taints,
-			Unschedulable: t.Spec.Unschedulable != nil && *t.Spec.Unschedulable,
-			ProviderID:    t.Spec.ProviderID,
-			PodCIDRs:      t.Spec.PodCIDRs,
-		},
+		Spec:   t.Spec,
 		Status: t.Status,
 	}
-	if len(t.Spec.PodCIDRs) > 0 {
-		n.Spec.PodCIDR = t.Spec.PodCIDRs[0]
+	// As the API server does, podCIDR wins over podCIDRs if they differ.
+	if cidr := n.Spec.PodCIDR; cidr != "" && (len(n.Spec.PodCIDRs) == 0 || n.Spec.PodCIDRs[0] != cidr) {
+		n.Spec.PodCIDRs = []string{cidr}
+	}
+	if len(n.Spec.PodCIDRs) > 0 {
+		n.Spec.PodCIDR = n.Spec.PodCIDRs[0]
 	}
 	return n
+}
+
+// declaredUnschedulable returns nil if the manifest omits the field.
+func declaredUnschedulable(doc []byte, spec corev1.NodeSpec) (*bool, error) {
+	raw, err := rawBlock(doc, "spec", "template", "spec")
+	if err != nil || raw["unschedulable"] == nil {
+		return nil, err
+	}
+	return &spec.Unschedulable, nil
 }
 
 // DropRestrictedLabels removes the node labels that the NodeRestriction

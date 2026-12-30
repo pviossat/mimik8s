@@ -19,8 +19,6 @@ func DecodePodPatch(doc []byte) (*v1alpha1.PodPatch, error) {
 	return decode(doc, validatePodPatch)
 }
 
-// DecodeMirrorPod decodes strictly, so that a field a mirror pod cannot have, such
-// as the service account, is an error.
 func DecodeMirrorPod(doc []byte) (*v1alpha1.MirrorPod, error) {
 	return decode(doc, validateMirrorPod)
 }

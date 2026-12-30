@@ -13,27 +13,6 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// removedFields explains why the kinds omit some fields of a core Pod or Node.
-var removedFields = map[string]string{ //nolint:gosec // G101: field names, not credentials
-	"envFrom":                      "a mirror pod cannot refer to a Secret or a ConfigMap: use env with values",
-	"secretKeyRef":                 "a mirror pod cannot refer to a Secret: use a value",
-	"configMapKeyRef":              "a mirror pod cannot refer to a ConfigMap: use a value",
-	"secret":                       "a mirror pod cannot refer to a Secret: use an emptyDir or a hostPath",
-	"configMap":                    "a mirror pod cannot refer to a ConfigMap: use an emptyDir or a hostPath",
-	"persistentVolumeClaim":        "a mirror pod cannot refer to a claim: use an emptyDir or a hostPath",
-	"ephemeral":                    "a mirror pod cannot refer to a claim: use an emptyDir or a hostPath",
-	"volumeDevices":                "a mirror pod cannot refer to a claim",
-	"serviceAccount":               "a mirror pod cannot have a service account",
-	"serviceAccountName":           "a mirror pod cannot have a service account",
-	"automountServiceAccountToken": "a mirror pod cannot have a service account",
-	"imagePullSecrets":             "a mirror pod cannot refer to a Secret, and mimik8s pulls no image",
-	"resourceClaims":               "a mirror pod cannot refer to a claim",
-	"nodeName":                     "mimik8s sets it",
-	"priority":                     "use priorityClassName",
-	"preemptionPolicy":             "use priorityClassName",
-	"overhead":                     "use runtimeClassName",
-}
-
 var (
 	unmarshaler  = reflect.TypeFor[json.Unmarshaler]()
 	quantityType = reflect.TypeFor[resource.Quantity]()
@@ -101,10 +80,7 @@ func checkFields(typ reflect.Type, n *yamlv3.Node, path string, line int) (out I
 			}
 			field, ok := fields[key.Value]
 			if !ok {
-				hint := removedFields[key.Value]
-				if hint == "" {
-					hint = "known fields: " + strings.Join(slices.Sorted(maps.Keys(fields)), ", ")
-				}
+				hint := "known fields: " + strings.Join(slices.Sorted(maps.Keys(fields)), ", ")
 				out = append(out, Issue{Path: at, Line: key.Line, Message: fmt.Sprintf("unknown field %q", key.Value), Hint: hint})
 				continue
 			}

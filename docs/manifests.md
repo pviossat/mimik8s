@@ -41,7 +41,7 @@ does not let a node set on itself.
 
 ### Node spec
 
-Fields of `spec.template.spec`.
+`spec.template.spec` is a core `NodeSpec`.
 
 | Field | Type | Description |
 |---|---|---|
@@ -49,6 +49,9 @@ Fields of `spec.template.spec`.
 | `unschedulable` | boolean | Cordons (`true`) or uncordons (`false`) the node, and reverts the changes of others. Omit it to leave the node as `kubectl cordon` and `kubectl uncordon` set it. |
 | `providerID` | string | Can be set only once: it can be filled in later, but not changed. |
 | `podCIDRs` | list of strings | Can be set only once, like `providerID`. The first one is also set as `podCIDR`. |
+| `podCIDR` | string | Same as `podCIDRs` with one item. It wins if it differs from the first item of `podCIDRs`. |
+| `configSource` | object | Rejected, as a node cannot set it. |
+| Any other field | | Applied only when mimik8s creates the node. If it differs later, mimik8s prints a warning. |
 
 ### Node status
 
@@ -117,101 +120,40 @@ again. Any other finalizer holds the pod until it is removed from the pod or fro
 
 ### Mirror pod spec
 
-Fields of `spec.template.spec`. They have the names, the types and the meaning of the fields of a core
-`PodSpec`, but only those that a node may set on a mirror pod exist.
+`spec.template.spec` is a core
+[PodSpec](https://kubernetes.io/docs/reference/kubernetes-api/workload-resources/pod-v1/#PodSpec), with
+at least one container. Each container requires a `name`, unique across `containers` and
+`initContainers`, and an `image`.
 
-| Field | Type | Description |
-|---|---|---|
-| `containers` | list | **Required**, at least one. See [Containers](#containers). |
-| `initContainers` | list | Same fields as `containers`. A name must be unique across both lists. |
-| `volumes` | list | See [Volumes](#volumes). |
-| `restartPolicy` | string | `Always`, `OnFailure` or `Never`. |
-| `terminationGracePeriodSeconds` | integer | |
-| `activeDeadlineSeconds` | integer | |
-| `readinessGates` | list of PodReadinessGate | |
-| `priorityClassName` | string | Must exist in the cluster. |
-| `runtimeClassName` | string | Must exist in the cluster. |
-| `nodeSelector` | map | Does not affect the placement, see below. |
-| `affinity` | Affinity | Does not affect the placement, see below. |
-| `tolerations` | list of Toleration | Does not affect the placement, see below. |
-| `topologySpreadConstraints` | list of TopologySpreadConstraint | Does not affect the placement, see below. |
-| `schedulerName` | string | Does not affect the placement, see below. |
-| `hostNetwork`, `hostPID`, `hostIPC`, `hostUsers` | boolean | |
-| `shareProcessNamespace` | boolean | |
-| `securityContext` | PodSecurityContext | |
-| `os` | PodOS | |
-| `hostname`, `subdomain` | string | |
-| `setHostnameAsFQDN` | boolean | |
-| `hostAliases` | list of HostAlias | |
-| `dnsPolicy` | string | |
-| `dnsConfig` | PodDNSConfig | |
-| `enableServiceLinks` | boolean | |
+Some fields have a particular behavior, as mimik8s does not run the pod:
 
-The pod is already bound to the node, so the scheduling fields do not affect its placement. They still
-have effects: the scheduler uses the anti-affinity of the pod when it places other pods, and a
-`NoExecute` taint evicts the pod if it does not tolerate the taint.
-
-These core fields do not exist here:
-
-| Field | Reason |
+| Field | Behavior |
 |---|---|
-| `nodeName` | mimik8s sets it. |
-| `serviceAccountName`, `serviceAccount`, `automountServiceAccountToken` | A mirror pod cannot have a service account. |
-| `imagePullSecrets` | A mirror pod cannot refer to a Secret, and mimik8s pulls no image. |
-| `resourceClaims` | A mirror pod cannot refer to a claim. |
-| `ephemeralContainers`, `schedulingGates` | The API server rejects them on a pod created with a node name. |
-| `priority`, `preemptionPolicy` | Computed from `priorityClassName`. |
-| `overhead` | Computed from `runtimeClassName`. |
+| `nodeSelector`, `affinity`, `tolerations`, `topologySpreadConstraints`, `schedulerName` | Do not affect the placement, as the pod is already bound to the node. They still have effects: the scheduler uses the anti-affinity of the pod when it places other pods, and a `NoExecute` taint evicts the pod if it does not tolerate the taint. |
+| `nodeName` | Set by mimik8s. If it is declared, it must be the emulated node. |
+| `priorityClassName`, `runtimeClassName` | Must exist in the cluster. |
+| `priority`, `preemptionPolicy`, `overhead` | Computed from these classes. The API server rejects another value. |
+| `containers[].image` | Reported, but never pulled. |
+| `containers[].resources` | The requests, then the limits, are the default of the usage in the metrics, see [PodMetrics](#podmetrics). |
+| `livenessProbe`, `readinessProbe`, `startupProbe`, `lifecycle` | Never run. |
 
-The owner reference cannot be set either: the owner is always the node.
+mimik8s rejects what the API server never accepts on a mirror pod, which cannot refer to another API
+object:
 
-### Containers
+| Rejected | Reason |
+|---|---|
+| `serviceAccountName`, `serviceAccount` | A mirror pod cannot have a service account. |
+| `imagePullSecrets`, `envFrom`, `secretKeyRef` and `configMapKeyRef` in `env` | Refer to a Secret or a ConfigMap. |
+| `resourceClaims` | Refers to a ResourceClaim. |
+| The volumes `configMap`, `secret`, `csi`, `glusterfs`, `persistentVolumeClaim`, `ephemeral` and `azureFile` | Refer to an API object. Use an `emptyDir` or a `hostPath`. |
+| `secretRef` in the volumes `cephfs`, `cinder`, `flexVolume`, `rbd`, `scaleIO`, `iscsi` and `storageos` | Refers to a Secret. |
+| The sources of a `projected` volume other than `downwardAPI` | Refer to an API object. |
+| `ephemeralContainers` | Cannot be set when a pod is created. |
+| `schedulingGates` | Cannot be set on a pod that is bound to a node. |
+| `overhead` without `runtimeClassName` | The runtime class defines it. |
 
-Fields of an item of `containers` or `initContainers`.
-
-| Field | Type | Description |
-|---|---|---|
-| `name` | string | **Required.** |
-| `image` | string | **Required.** It is reported, but never pulled. |
-| `command`, `args` | list of strings | |
-| `workingDir` | string | |
-| `ports` | list of ContainerPort | |
-| `env[].name` | string | |
-| `env[].value` | string | |
-| `env[].valueFrom` | object | Only `fieldRef` (ObjectFieldSelector) and `resourceFieldRef` (ResourceFieldSelector). |
-| `resources.requests` | map of Quantity | Also the default of the usage in the metrics, see [PodMetrics](#podmetrics). |
-| `resources.limits` | map of Quantity | Default of the usage if there is no request. |
-| `resizePolicy` | list of ContainerResizePolicy | |
-| `restartPolicy` | string | `Always` makes an init container a sidecar. Older clusters reject it on the other containers. |
-| `volumeMounts` | list of VolumeMount | |
-| `livenessProbe`, `readinessProbe`, `startupProbe` | Probe | Never run. |
-| `lifecycle` | Lifecycle | Never run. |
-| `terminationMessagePath`, `terminationMessagePolicy` | string | |
-| `imagePullPolicy` | string | |
-| `securityContext` | SecurityContext | |
-| `stdin`, `stdinOnce`, `tty` | boolean | |
-
-These core fields do not exist here: `envFrom`, `secretKeyRef` and `configMapKeyRef`, which read a
-Secret or a ConfigMap, and `volumeDevices` and `resources.claims`, which require a claim.
-
-### Volumes
-
-Fields of an item of `volumes`. Only the sources that do not refer to an API object exist.
-
-| Field | Type | Description |
-|---|---|---|
-| `name` | string | |
-| `emptyDir` | EmptyDirVolumeSource | |
-| `hostPath` | HostPathVolumeSource | |
-| `downwardAPI` | DownwardAPIVolumeSource | |
-| `projected.sources[].downwardAPI` | DownwardAPIProjection | The only projected source. |
-| `projected.defaultMode` | integer | |
-| `nfs` | NFSVolumeSource | |
-| `fc` | FCVolumeSource | |
-| `image` | ImageVolumeSource | Requires the `ImageVolume` feature gate on older clusters. |
-
-`secret`, `configMap`, `persistentVolumeClaim` and `ephemeral` do not exist here: use an `emptyDir` or a
-`hostPath`. `iscsi` and the deprecated in-tree drivers are not supported.
+`mimik8s validate` does not check the rest of the spec: the API server does, when mimik8s creates the
+pod. The owner reference cannot be set: the owner is always the node.
 
 ## PodPatch
 

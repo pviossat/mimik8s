@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/pviossat/mimik8s/pkg/internal/annotations"
@@ -76,7 +77,19 @@ func specPatch(live *corev1.Node, want, prev corev1.NodeSpec) (patch map[string]
 	case len(want.PodCIDRs) > 0 || len(prev.PodCIDRs) > 0:
 		warnings = append(warnings, fmt.Sprintf("podCIDRs are already %v and cannot change", live.Spec.PodCIDRs))
 	}
+
+	if w := otherFields(want); !equality.Semantic.DeepEqual(w, corev1.NodeSpec{}) && !equality.Semantic.DeepEqual(w, otherFields(live.Spec)) {
+		warnings = append(warnings, "other spec fields differ from the node and are applied only when it is created")
+	}
 	return patch, warnings
+}
+
+// otherFields returns the spec without the fields that mimik8s handles on a live
+// node.
+func otherFields(spec corev1.NodeSpec) corev1.NodeSpec {
+	spec.Taints, spec.Unschedulable, spec.ProviderID = nil, false, ""
+	spec.PodCIDR, spec.PodCIDRs = "", nil
+	return spec
 }
 
 // Options describes the node and the credentials of the run.

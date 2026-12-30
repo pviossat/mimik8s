@@ -23,6 +23,9 @@ func validateEmulatedNode(en *v1alpha1.EmulatedNode) (issues Issues) {
 	issues.usage("spec.usage", en.Spec.Usage)
 	issues.labels("spec.template.metadata.labels", en.Spec.Template.Metadata.Labels)
 	issues.annotations("spec.template.metadata.annotations", en.Spec.Template.Metadata.Annotations)
+	if en.Spec.Template.Spec.ConfigSource != nil { //nolint:staticcheck // deprecated, but still a field of the type
+		issues.add("spec.template.spec.configSource", "cannot be set by a node")
+	}
 	seen := map[corev1.NodeConditionType]bool{}
 	for i, c := range en.Spec.Template.Status.Conditions {
 		path := fmt.Sprintf("spec.template.status.conditions[%d]", i)
@@ -61,7 +64,7 @@ func validateMirrorPod(mp *v1alpha1.MirrorPod) (issues Issues) {
 		issues.add("spec.template.spec.containers", "is required")
 	}
 	seen := map[string]bool{}
-	containers := func(path string, list []v1alpha1.MirrorPodContainer) {
+	containers := func(path string, list []corev1.Container) {
 		for i, c := range list {
 			at := fmt.Sprintf("%s[%d]", path, i)
 			issues.name(at+".name", c.Name, validation.IsDNS1123Label)
@@ -76,6 +79,7 @@ func validateMirrorPod(mp *v1alpha1.MirrorPod) (issues Issues) {
 	}
 	containers("spec.template.spec.initContainers", t.Spec.InitContainers)
 	containers("spec.template.spec.containers", t.Spec.Containers)
+	issues.mirrorPodSpec("spec.template.spec", t.Spec)
 	if len(t.Status.EphemeralContainerStatuses) > 0 {
 		issues.add("spec.template.status.ephemeralContainerStatuses", "a mirror pod has no ephemeral container")
 	}

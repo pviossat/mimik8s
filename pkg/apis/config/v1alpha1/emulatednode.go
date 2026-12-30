@@ -26,9 +26,14 @@ type EmulatedNodeSpec struct {
 }
 
 type NodeTemplate struct {
-	Metadata NodeTemplateMeta  `json:"metadata"`
-	Spec     NodeTemplateSpec  `json:"spec"`
-	Status   corev1.NodeStatus `json:"status"`
+	Metadata NodeTemplateMeta `json:"metadata"`
+	// Taints are applied only when the node is created: a node cannot change its
+	// own taints. ProviderID and PodCIDRs can be set only once: the API server
+	// rejects a change. If Unschedulable is omitted, the value on the node is left
+	// unchanged, so that mimik8s does not undo a kubectl cordon. The raw block
+	// distinguishes an omitted field from false.
+	Spec   corev1.NodeSpec   `json:"spec"`
+	Status corev1.NodeStatus `json:"status"`
 }
 
 type NodeTemplateMeta struct {
@@ -36,17 +41,4 @@ type NodeTemplateMeta struct {
 	Labels      map[string]string `json:"labels"`
 	Annotations map[string]string `json:"annotations"`
 	Finalizers  []string          `json:"finalizers"`
-}
-
-type NodeTemplateSpec struct {
-	// Taints are applied only when the node is created: a node cannot change its
-	// own taints.
-	Taints []corev1.Taint `json:"taints"`
-	// If Unschedulable is not set, the value on the node is left unchanged, so that
-	// mimik8s does not undo a kubectl cordon.
-	Unschedulable *bool `json:"unschedulable"`
-	// ProviderID and PodCIDRs can be set only once: the API server rejects a
-	// change.
-	ProviderID string   `json:"providerID"`
-	PodCIDRs   []string `json:"podCIDRs"`
 }
